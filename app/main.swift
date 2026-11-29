@@ -10,6 +10,7 @@
 //
 //   needs-you-window --inbox DIR --autopilot NB_AUTOPILOT --assets APP_DIR
 //   needs-you-window ... --snapshot OUT.png    render once to a PNG and exit
+//   needs-you-window ... --filter TEXT         start with TEXT in the search field
 //
 // Texts come from NEEDS_YOU_* environment variables (see README). Typeface and
 // colours: NoBrainer Sans and the NoBrainer Tech palette.
@@ -43,6 +44,8 @@ let T = (
   apTurnOff: text("NEEDS_YOU_AP_TURN_OFF", "Turn off"),
   apDecided: text("NEEDS_YOU_AP_DECIDED", "Autopilot decided"),
   rowDecided: text("NEEDS_YOU_ROW_DECIDED", "Autopilot answered for this session."),
+  search: text("NEEDS_YOU_SEARCH", "Search sessions"),
+  noMatch: text("NEEDS_YOU_NO_MATCH", "No session matches."),
   copyFailed: text("NEEDS_YOU_COPY_FAILED", "Could not copy the command. Select it and copy it by hand.")
 )
 
@@ -50,6 +53,7 @@ var inboxDir = (NSHomeDirectory() as NSString).appendingPathComponent(".claude/n
 var autopilotCmd = ""
 var assetsDir = ""
 var snapshotPath: String?
+var startFilter = ""
 var args = CommandLine.arguments.dropFirst().makeIterator()
 while let a = args.next() {
   switch a {
@@ -57,6 +61,7 @@ while let a = args.next() {
   case "--autopilot": autopilotCmd = args.next() ?? ""
   case "--assets": assetsDir = args.next() ?? ""
   case "--snapshot": snapshotPath = args.next()
+  case "--filter": startFilter = args.next() ?? ""
   default: break
   }
 }

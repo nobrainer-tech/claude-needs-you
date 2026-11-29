@@ -16,7 +16,8 @@
 #                               NEEDS_YOU_REOPEN_MINUTES, default 120)
 #   needs-you-window --refresh  the page only: rewrite its data
 #   needs-you-window --build    macOS: build it now and print the binary's path
-#   needs-you-window --snapshot OUT.png   macOS: render the current inbox to a PNG
+#   needs-you-window --snapshot OUT.png [TEXT]   macOS: render the current inbox to a PNG,
+#                                         filtered by TEXT as in the search field
 # https://github.com/nobrainer-tech/claude-needs-you
 set -u
 PATH="$PATH:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
@@ -34,7 +35,7 @@ command -v jq >/dev/null 2>&1 && . "$ROOT/hooks/settings.sh"
 WEB="$DATA/web"
 # The texts the page shows; nothing else of the settings goes into it.
 TEXT_KEYS='TITLE WAITING_COUNT HANDLED EMPTY WEB_HINT CLEAR SHOW_HANDLED ROW_AUTOPILOT ROW_ON_AUTOPILOT ROW_AP_PENDING
-  AP_ON AP_OFF AP_START AP_STOP OPEN_APP COPY COPIED COPY_FAILED RESUME_HINT'
+  AP_ON AP_OFF AP_START AP_STOP OPEN_APP COPY COPIED COPY_FAILED RESUME_HINT SEARCH NO_MATCH'
 
 # Copy the page, its fonts and logo when they are missing or changed.
 web_install() {
@@ -159,7 +160,8 @@ case "${1:-}" in
     exit 0 ;;
   --snapshot)
     bin=$(build) || exit 1
-    exec "$bin" --inbox "$DATA/inbox" --autopilot "$ROOT/bin/nb-autopilot" --assets "$ROOT/app" --snapshot "${2:?output path}" ;;
+    exec "$bin" --inbox "$DATA/inbox" --autopilot "$ROOT/bin/nb-autopilot" --assets "$ROOT/app" --snapshot "${2:?output path}" \
+      ${3:+--filter "$3"} ;;
   *)
     # --notify too: the window refreshes itself, so opening it is all.
     bin=$(build) || { echo "needs-you-window: the Swift compiler is missing (xcode-select --install)" >&2; exit 1; }

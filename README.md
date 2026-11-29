@@ -128,7 +128,9 @@ command that prints the idle seconds, or `NEEDS_YOU_AUTOPILOT_IDLE_MINUTES` to
 
 By day there is nothing to do: the window comes when a session waits.
 
-- Click a session to open it.
+- Click a session to open it. Type in the search field at the top to filter
+  the list by title, sidebar section, project or question (any order, no
+  need for case or Polish letters).
 - Press **Autopilot** on a session you trust to carry on alone, and pick how
   long: no limit (a day at most), 1, 2, 4 or 8 hours, or until the time in the
   top bar. The switch counts down the time left. A session's own autopilot
@@ -262,7 +264,8 @@ Any single text can also be set on its own (it wins over the translation):
 `NEEDS_YOU_RESUME_HINT`, `NEEDS_YOU_COPY`, `NEEDS_YOU_COPIED`, for a
 session's autopilot menu and its decisions `NEEDS_YOU_AP_NO_LIMIT`,
 `NEEDS_YOU_AP_FOR` (`For`), `NEEDS_YOU_AP_UNTIL` (`Until`),
-`NEEDS_YOU_AP_TURN_OFF`, `NEEDS_YOU_AP_DECIDED` and `NEEDS_YOU_ROW_DECIDED`, for the page
+`NEEDS_YOU_AP_TURN_OFF`, `NEEDS_YOU_AP_DECIDED` and `NEEDS_YOU_ROW_DECIDED`,
+`NEEDS_YOU_SEARCH` (`Search sessions`), `NEEDS_YOU_NO_MATCH`, for the page
 `NEEDS_YOU_WEB_HINT`, `NEEDS_YOU_OPEN_APP` and `NEEDS_YOU_SHOW_HANDLED`, and for
 the fallback dialog `NEEDS_YOU_OPEN` and `NEEDS_YOU_LATER`.
 
@@ -363,7 +366,7 @@ Merge it with the hooks you already have. Then run
 bash tests/test.sh            # the inbox: 68 checks
 bash tests/autopilot-test.sh  # autopilot: 162 checks
 bash tests/scan-test.sh       # sessions that already wait: 24 checks
-bash tests/platform-test.sh   # Linux, Windows and macOS branches: 89 checks
+bash tests/platform-test.sh   # Linux, Windows and macOS branches: 90 checks
 bash tests/window-test.sh     # macOS: builds the window and renders it to a PNG
 ```
 
