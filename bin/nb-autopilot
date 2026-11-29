@@ -1,18 +1,23 @@
 #!/bin/bash
 # nb-autopilot: switch the needs-you autopilot on and off, and read its report.
 #
-# While it is on and the owner is away from the computer (no input for
-# NEEDS_YOU_AUTOPILOT_IDLE_MINUTES, default 5), a session's question gets its
+# While it is on for all sessions and the owner is away from the computer (no
+# input for NEEDS_YOU_AUTOPILOT_IDLE_MINUTES, default 5), or on for one session
+# (away or not), a session's question gets its
 # own recommended answer, its plan is approved and its permission prompts are
-# granted (see hooks/autopilot.sh). Steps only the owner may take (merge, push,
-# deploy, publish, send, delete, archive, money, accounts, access, credentials,
-# production) always wait. It is on for a day at most.
+# granted (see hooks/autopilot.sh). Steps only the owner may take (send, delete,
+# archive, money, accounts, access, credentials) always wait; commits, merges,
+# pushes, deploys and publishing wait unless NEEDS_YOU_AUTOPILOT_ALLOW names
+# them. It is on for a day at most.
 #
 #   nb-autopilot on [HH:MM]   all sessions, until the next HH:MM, local time (default 08:00)
 #   nb-autopilot off
-#   nb-autopilot session on|off SESSION_ID [TITLE]
-#                             one session, until it is switched off or for a
-#                             day at most (the window's checkbox calls this)
+#   nb-autopilot session on SESSION_ID [TITLE] [--for 2h|90m | --until HH:MM]
+#   nb-autopilot session off SESSION_ID [TITLE]
+#                             one session, until it is switched off, until the
+#                             time limit, or for a day at most (the window's
+#                             switch calls this). It answers also while you are
+#                             at the computer.
 #   nb-autopilot status
 #   nb-autopilot report       decisions since it was last switched on
 #   nb-autopilot doctor       check what the window and the autopilot need on
@@ -48,6 +53,23 @@ active() {
   until=$(saved .until_epoch)
   [ "${until:-0}" -gt "$now" ] 2>/dev/null && [ "$(( until - now ))" -le 86400 ]
 }
+# The next HH:MM, local time: today, or tomorrow when it has passed.
+next_at() {
+  local today noon at
+  if ! [[ "$1" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; then
+    echo "nb-autopilot: give the end time as HH:MM, for example 08:00" >&2
+    exit 2
+  fi
+  today=$(date +%Y-%m-%d)
+  at=$(ny_epoch_of "$today $1:00") || exit 1
+  if [ "$at" -le "$now" ]; then
+    # Tomorrow's date: noon today plus a day is tomorrow, also across a
+    # change to or from summer time.
+    noon=$(ny_epoch_of "$today 12:00:00") || exit 1
+    at=$(ny_epoch_of "$(ny_date_at $(( noon + 86400 )) %Y-%m-%d) $1:00") || exit 1
+  fi
+  echo "$at"
+}
 cannot_write() { echo "nb-autopilot: could not write $STATE_FILE" >&2; exit 1; }
 # Apply a jq filter to the state file (an empty object when there is none).
 # Every writer (this command and the window's switches) takes the same lock
@@ -71,19 +93,7 @@ update() {
 
 case "${1:-status}" in
   on)
-    hhmm="${2:-08:00}"
-    if ! [[ "$hhmm" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; then
-      echo "nb-autopilot: give the end time as HH:MM, for example 08:00" >&2
-      exit 2
-    fi
-    today=$(date +%Y-%m-%d)
-    until=$(ny_epoch_of "$today $hhmm:00") || exit 1
-    if [ "$until" -le "$now" ]; then
-      # Tomorrow's date: noon today plus a day is tomorrow, also across a
-      # change to or from summer time.
-      noon=$(ny_epoch_of "$today 12:00:00") || exit 1
-      until=$(ny_epoch_of "$(ny_date_at $(( noon + 86400 )) %Y-%m-%d) $hhmm:00") || exit 1
-    fi
+    until=$(next_at "${2:-08:00}") || exit 2
     # Switching on again while it runs keeps the start, so the report stays whole.
     # Decided under the lock, from the state as it is at that moment.
     label=$(ny_date_at "$until" '%Y-%m-%d %H:%M')
@@ -102,36 +112,64 @@ case "${1:-status}" in
     echo "Autopilot OFF"
     ;;
   session)
-    sid="${3:-}"
-    if ! [[ "$sid" =~ ^[A-Za-z0-9_.-]+$ ]] || { [ "${2:-}" != on ] && [ "${2:-}" != off ]; }; then
-      echo "usage: nb-autopilot session on|off SESSION_ID [TITLE]" >&2
-      exit 2
-    fi
-    if [ "$2" = on ]; then
-      # Each tick opens a period and each untick closes it; all periods are kept,
-      # so the morning report has every decision taken for this session. A
-      # period open for a day has already ended (the hook stops at a day): it
-      # is closed at that time and a new one opens.
-      update --arg id "$sid" --arg t "${4:-}" --argjson n "$now" '
+    sid="${3:-}" title="" ends=""
+    usage() { echo "usage: nb-autopilot session on ID [TITLE] [--for 2h|90m | --until HH:MM] | session off ID [TITLE]" >&2; exit 2; }
+    if ! [[ "$sid" =~ ^[A-Za-z0-9_.-]+$ ]] || { [ "${2:-}" != on ] && [ "${2:-}" != off ]; }; then usage; fi
+    mode=$2
+    shift 3
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --for)
+          if [[ "${2:-}" =~ ^([0-9]+)m$ ]]; then ends=$(( now + BASH_REMATCH[1] * 60 ))
+          elif [[ "${2:-}" =~ ^([0-9]+)h?$ ]]; then ends=$(( now + BASH_REMATCH[1] * 3600 ))
+          else usage; fi
+          shift 2 ;;
+        --until) ends=$(next_at "${2:-}") || exit 2; shift 2 ;;
+        *) title="$1"; shift ;;
+      esac
+    done
+    # A limit past a day is the day: autopilot stops at a day anyway.
+    if [ -n "$ends" ] && [ "$(( ends - now ))" -gt 86400 ]; then ends=$(( now + 86400 )); fi
+    if [ -n "$ends" ] && [ "$ends" -le "$now" ]; then usage; fi
+    if [ "$mode" = on ]; then
+      # Each switch-on opens a period and each switch-off closes it; all periods are
+      # kept, so the morning report has every decision taken for this session. A
+      # period open for a day, or past its time limit, has already ended: it is
+      # closed at that time and a new one opens. Switching on again while it runs
+      # keeps the period and sets the new limit (none: up to a day).
+      update --arg id "$sid" --arg t "$title" --argjson n "$now" --argjson e "${ends:-null}" '
         .sessions[$id] = ((.sessions[$id] // {}) | .title = (if $t != "" then $t else (.title // "") end)
+          | .ends as $old
           | .periods = ((.periods // [])
-              | if length > 0 and .[-1][1] == null and ($n - (.[-1][0] // 0)) >= 86400
-                then .[-1][1] = (.[-1][0] + 86400) else . end
-              | if length > 0 and .[-1][1] == null then . else . + [[$n, null]] end))' \
+              | if length > 0 and .[-1][1] == null then
+                  (if ($n - (.[-1][0] // 0)) >= 86400 then .[-1][1] = (.[-1][0] + 86400)
+                   elif $old != null and $old <= $n then .[-1][1] = $old else . end)
+                else . end
+              | if length > 0 and .[-1][1] == null then . else . + [[$n, null]] end)
+          | .ends = $e)' \
         || cannot_write
-      echo "Autopilot ON for ${4:-$sid}"
+      [ -n "$title" ] || title=$(jq -r --arg id "$sid" '.sessions[$id].title // empty' "$STATE_FILE" 2>/dev/null)
+      if [ -n "$ends" ]; then
+        echo "Autopilot ON for ${title:-$sid} until $(ny_date_at "$ends" '%Y-%m-%d %H:%M')"
+      else
+        echo "Autopilot ON for ${title:-$sid}"
+      fi
     else
       update --arg id "$sid" --argjson n "$now" '
         if .sessions[$id] then .sessions[$id].periods |= ((. // [])
           | if length > 0 and .[-1][1] == null then .[-1][1] = $n else . end) else . end' || cannot_write
-      echo "Autopilot OFF for ${4:-$sid}"
+      echo "Autopilot OFF for ${title:-$sid}"
     fi
     ;;
   status)
     if active; then echo "Autopilot ON until $(saved .until)"; else echo "Autopilot OFF"; fi
     jq -r --argjson n "$(date +%s)" '(.sessions // {}) | to_entries[]
-      | select(.value | ((.periods // []) | length > 0 and .[-1][1] == null and ($n - (.[-1][0] // 0)) < 86400))
-      | "  on for \(.value.title // .key) (\(.key))"' "$STATE_FILE" 2>/dev/null
+      | select(.value | ((.periods // []) | length > 0 and .[-1][1] == null and ($n - (.[-1][0] // 0)) < 86400)
+                        and ((.ends // null) == null or .ends > $n))
+      | "  on for \(.value.title // .key) (\(.key))"
+        + (if .value.ends then ", \((.value.ends - $n + 59) / 60 | floor) min left" else "" end)' "$STATE_FILE" 2>/dev/null
+    allowed=$(needs_you_autopilot_allow 2>/dev/null)
+    echo "May also: ${allowed:-nothing more} (NEEDS_YOU_AUTOPILOT_ALLOW; money, secrets, deleting and access always wait)"
     ;;
   report)
     # Since autopilot for all sessions was last switched on, plus the decisions

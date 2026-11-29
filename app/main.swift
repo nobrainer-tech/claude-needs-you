@@ -5,7 +5,8 @@
 // the bottom. It refreshes in place and never takes focus after it opens.
 // Clicking a session opens it in the Claude desktop app and marks it handled;
 // clicking a terminal session copies the command that returns to it.
-// A switch per session and a button for all sessions turn the autopilot on.
+// A switch per session (with a time limit) and a button for all sessions turn
+// the autopilot on; each row says what autopilot decided for that session.
 //
 //   needs-you-window --inbox DIR --autopilot NB_AUTOPILOT --assets APP_DIR
 //   needs-you-window ... --snapshot OUT.png    render once to a PNG and exit
@@ -23,7 +24,7 @@ func text(_ key: String, _ fallback: String) -> String {
 let T = (
   title: text("NEEDS_YOU_TITLE", "Claude needs you"),
   empty: text("NEEDS_YOU_EMPTY", "No session is waiting for you."),
-  hint: text("NEEDS_YOU_HINT", "Click a session to open it; a terminal session copies the command that returns to it. Autopilot answers for that session: its recommended answer, plans, permissions. Merges, pushes, deploys, deletes, payments and secrets still wait for you."),
+  hint: text("NEEDS_YOU_HINT", "Click a session to open it; a terminal session copies its return command. A session's Autopilot answers for it even while you are here, Autopilot for all only while you are away. Payments, passwords, deleting and access always wait for you; commits, merges, pushes, deploys and publishing too, unless allowed in the settings."),
   clear: text("NEEDS_YOU_CLEAR", "Clear handled"),
   rowAutopilot: text("NEEDS_YOU_ROW_AUTOPILOT", "Autopilot"),
   apStart: text("NEEDS_YOU_AP_START", "Autopilot until"),
@@ -36,6 +37,12 @@ let T = (
   rowApPending: text("NEEDS_YOU_ROW_AP_PENDING", "Autopilot answers from the next request. This one is still waiting: open the session and answer it."),
   resumeHint: text("NEEDS_YOU_RESUME_HINT", "Return to it in a terminal:"),
   copied: text("NEEDS_YOU_COPIED", "Copied. Paste it in a terminal."),
+  apNoLimit: text("NEEDS_YOU_AP_NO_LIMIT", "On, no time limit (up to a day)"),
+  apFor: text("NEEDS_YOU_AP_FOR", "For"),
+  apUntilRow: text("NEEDS_YOU_AP_UNTIL", "Until"),
+  apTurnOff: text("NEEDS_YOU_AP_TURN_OFF", "Turn off"),
+  apDecided: text("NEEDS_YOU_AP_DECIDED", "Autopilot decided"),
+  rowDecided: text("NEEDS_YOU_ROW_DECIDED", "Autopilot answered for this session."),
   copyFailed: text("NEEDS_YOU_COPY_FAILED", "Could not copy the command. Select it and copy it by hand.")
 )
 

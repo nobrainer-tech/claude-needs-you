@@ -39,7 +39,7 @@ check ap-not-recommended-is-not-picked "$(printf '%s' "$Q" | "$HOOK")" "Rename t
 W='{"hook_event_name":"PreToolUse","tool_name":"mcp__ccd_turn__wrap_up","tool_input":{"ask":"Run the slow tests too?","actions":[{"label":"Yes, run them"},{"label":"No"}]}}'
 out=$(printf '%s' "$W" | "$HOOK")
 check ap-end-of-turn "$out" "Run the slow tests too? -> Yes, run them" 1
-check ap-exceptions-cover-merging "$out" "merging, pushing or deploying" 1
+check ap-exceptions-cover-merging "$out" "commits and pull requests, merging, pushing, deploying or changing production, publishing" 1
 
 # A question about a step only the owner may take (merge, push, deploy, publish,
 # delete, pay, log in, grant) is never answered, even when the session
@@ -228,6 +228,12 @@ check present-no-deny "$(fire "Which path while I am here?")" "permissionDecisio
 same present-goes-to-window "$(entry .msg)" "Which path while I am here?"
 out=$(echo '{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"ls"}}' | "$HOOK")
 check present-permission-not-granted "$out" "allow" 0
+# A session switched on by itself answers also while you are at the computer.
+"$AP" session on local_test >/dev/null
+check present-session-answers "$(fire "Which path in my ticked session?")" '"permissionDecision": "deny"' 1
+out=$(echo '{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"ls"}}' | "$HOOK")
+check present-session-permission-granted "$out" '"behavior":"allow"' 1
+"$AP" session off local_test >/dev/null
 NEEDS_YOU_AUTOPILOT_IDLE_MINUTES=0 sh -c 'echo "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"AskUserQuestion\",\"tool_input\":{\"questions\":[{\"question\":\"Now?\"}]}}" | "$0"' "$HOOK" > "$WORK/now.out"
 check idle-zero-answers-at-once "$(cat "$WORK/now.out")" '"permissionDecision": "deny"' 1
 # The idle time cannot be read: the owner counts as present.
@@ -272,5 +278,65 @@ done
 check plain-question-still-answered "$(fire "Which colour for the button?")" '"permissionDecision": "deny"' 1
 check code-rename-still-answered "$(fire "Rename the helper to parseRow?")" '"permissionDecision": "deny"' 1
 check close-modal-still-answered "$(fire "Close the modal on Escape too?")" '"permissionDecision": "deny"' 1
+
+# --- A session's time limit -----------------------------------------------------
+
+setup time-limit
+check limit-for-on "$("$AP" session on local_test "night job" --for 2h)" "Autopilot ON for night job until" 1
+check limit-status "$("$AP" status)" "on for night job (local_test), 120 min left" 1
+same limit-ends-saved "$(jq '.sessions.local_test.ends - .sessions.local_test.periods[-1][0]' "$HOME/.claude/needs-you/autopilot.json")" "7200"
+check limit-answers "$(fire "Inside the time window?")" '"permissionDecision": "deny"' 1
+check limit-minutes "$("$AP" session on local_test --for 90m)" "until" 1
+same limit-minutes-saved "$(jq '.sessions.local_test.periods | length' "$HOME/.claude/needs-you/autopilot.json")" "1"
+check limit-until "$("$AP" session on local_test --until 23:59)" "until $(date +%Y-%m-%d) 23:59" 1
+check limit-none-again "$("$AP" session on local_test)" "Autopilot ON for night job" 1
+same limit-none-saved "$(jq '.sessions.local_test.ends' "$HOME/.claude/needs-you/autopilot.json")" "null"
+check limit-bad "$("$AP" session on local_test --for soon 2>&1; echo "exit=$?")" "exit=2" 1
+# Past its limit the session is off: the request waits, and status says so.
+jq --argjson t "$(( $(date +%s) - 60 ))" '.sessions.local_test.ends = $t' "$HOME/.claude/needs-you/autopilot.json" > "$WORK/ap.json" \
+  && mv "$WORK/ap.json" "$HOME/.claude/needs-you/autopilot.json"
+check limit-passed-asks "$(fire "After the limit?")" "permissionDecision" 0
+check limit-passed-status "$("$AP" status)" "on for night job" 0
+# Switching it on again after the limit closes the old period at the limit.
+"$AP" session on local_test >/dev/null
+same limit-reopen-new-period "$(jq '.sessions.local_test.periods | length' "$HOME/.claude/needs-you/autopilot.json")" "2"
+check limit-reopen-answers "$(fire "Back on?")" '"permissionDecision": "deny"' 1
+
+# --- Steps the owner hands to autopilot (NEEDS_YOU_AUTOPILOT_ALLOW) ------------
+
+setup allow
+"$AP" on 23:59 >/dev/null
+echo '{"NEEDS_YOU_AUTOPILOT_ALLOW":"commit, merge,push,deploy,publish,pay"}' > "$HOME/.claude/needs-you/settings.json"
+check allow-status "$("$AP" status)" "May also: commit,merge,push,deploy,publish" 1
+for q in "Merge the pull request?" "Scalić PR?" "Push the branch?" "Deploy to production?" "Wdrożyć na produkcję?" \
+         "Publish the release notes?" "Commit and open a pull request?"; do
+  check "allowed: $q" "$(fire "$q")" '"permissionDecision": "deny"' 1
+done
+out=$(fire "Merge the pull request?" | jq -r .hookSpecificOutput.permissionDecisionReason)
+check allow-reason-names-steps "$out" "The owner allowed autopilot to take these steps, so do them when they are your recommendation: commits and pull requests, merging, pushing, deploying or changing production, publishing." 1
+check allow-reason-never-list-without-merging "$out" "merging, pushing" 1
+check allow-reason-floor-stays "$out" "logins or passwords, payments" 1
+out=$(echo '{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"gh pr merge 9 --squash"}}' | "$HOOK")
+check allow-merge-permission "$out" '"behavior":"allow"' 1
+W='{"hook_event_name":"PreToolUse","tool_name":"mcp__ccd_turn__wrap_up","tool_input":{"ask":"Merge the pull request?","actions":[{"action":"merge"}]}}'
+check allow-app-action-merge "$(printf '%s' "$W" | "$HOOK")" "do it yourself now (merge)" 1
+W='{"hook_event_name":"PreToolUse","tool_name":"mcp__ccd_turn__wrap_up","tool_input":{"ask":"Open a PR?","actions":[{"action":"create_pr"}]}}'
+check allow-app-action-pr "$(printf '%s' "$W" | "$HOOK")" "do it yourself now (create_pr)" 1
+W='{"hook_event_name":"PreToolUse","tool_name":"mcp__ccd_turn__wrap_up","tool_input":{"ask":"Archive it?","actions":[{"action":"archive"}]}}'
+check allow-other-app-action-waits "$(printf '%s' "$W" | "$HOOK")" "permissionDecision" 0
+# Money, secrets, deleting, force-pushing and access never go to autopilot.
+for q in "Pay the invoice?" "Log in with your password?" "Delete the old branch?" "Push with --force?" \
+         "Grant access to the repo?" "Send the e-mail to the client?" "Raise the ad budget to \$200?"; do
+  check "floor: $q" "$(fire "$q")" "permissionDecision" 0
+done
+out=$(echo '{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"git push --force"}}' | "$HOOK")
+check floor-force-push-permission "$out" "allow" 0
+# Only the named steps: merging allowed, deploying still waits.
+echo '{"NEEDS_YOU_AUTOPILOT_ALLOW":"merge"}' > "$HOME/.claude/needs-you/settings.json"
+check allow-only-merge "$(fire "Merge it?")" '"permissionDecision": "deny"' 1
+check allow-only-merge-deploy-waits "$(fire "Deploy it?")" "permissionDecision" 0
+check allow-only-merge-reason "$(fire "Merge it now?" | jq -r .hookSpecificOutput.permissionDecisionReason)" "deploying or changing production" 1
+rm -f "$HOME/.claude/needs-you/settings.json"
+check allow-default-merge-waits "$(fire "Merge it again?")" "permissionDecision" 0
 
 if [ "$FAIL" = 0 ]; then echo "ALL PASS"; else echo "SOME FAILED"; exit 1; fi

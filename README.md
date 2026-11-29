@@ -129,11 +129,17 @@ command that prints the idle seconds, or `NEEDS_YOU_AUTOPILOT_IDLE_MINUTES` to
 By day there is nothing to do: the window comes when a session waits.
 
 - Click a session to open it.
-- Tick **Autopilot** on a session you trust to carry on alone.
+- Press **Autopilot** on a session you trust to carry on alone, and pick how
+  long: no limit (a day at most), 1, 2, 4 or 8 hours, or until the time in the
+  top bar. The switch counts down the time left. A session's own autopilot
+  answers also while you are at the computer.
 - Before you leave, press **Autopilot until** (08:00 by default), or tell any
   session `autopilot until 8`.
 
-In the morning ask any session `what did autopilot decide?`. An example report:
+Each row says what autopilot decided for that session in the last day
+(`↳ Autopilot decided 3× · 14:02 …`), and a session it answered for keeps a
+row even when nothing waits there any more. For the whole night ask any
+session `what did autopilot decide?`. An example report:
 
 ```text
 2026-11-09 23:41  checkout-api | flaky payment test  Add a nullable column or keep the retry? -> Keep the retry (Recommended)
@@ -142,7 +148,8 @@ In the morning ask any session `what did autopilot decide?`. An example report:
 ```
 
 The command behind it is [`bin/nb-autopilot`](bin/nb-autopilot): `on [HH:MM]`,
-`off`, `session on|off ID`, `status`, `report` and `doctor`. Sessions have it on
+`off`, `session on ID [--for 2h|90m | --until HH:MM]`, `session off ID`,
+`status`, `report` and `doctor`. Sessions have it on
 their PATH. `needs-you-window` opens the window by hand.
 
 ## What autopilot answers
@@ -151,30 +158,49 @@ their PATH. `needs-you-window` opens the window by hand.
 |---|---|
 | asks a question with options (`AskUserQuestion`) | is told to take the option whose label ends with `(Recommended)`, or the first one, and continue |
 | ends a turn with a question (Claude desktop app) | is told to act on its first suggested answer and finish the turn |
-| ends a turn asking for a go-ahead to commit or open a pull request | is told not to take that step; the question is left for you |
-| asks about merging, pushing, deploying, publishing, deleting, paying, logging in or granting a permission | is not answered, even when it recommends that step: the question waits for you, in the window |
+| ends a turn asking for a go-ahead to commit or open a pull request | is told not to take that step; the question is left for you (with `commit` in `NEEDS_YOU_AUTOPILOT_ALLOW`: is told to take it) |
+| asks about committing, merging, pushing, deploying or publishing | waits for you, unless you named that step in `NEEDS_YOU_AUTOPILOT_ALLOW`: then it is answered like any other question |
+| asks about deleting, paying, logging in, sending messages to people or granting a permission | is not answered, even when it recommends that step: the question waits for you, in the window |
 | has a plan waiting for approval | the plan is approved |
 | needs a permission | the permission is granted |
 | had a command blocked | waits for you, in the window |
 | any of the above naming a step only you may take | waits for you, in the window |
 
 The instruction also names what a session must never decide alone: logins and
-passwords, payments, merging, pushing or deploying, publishing or sending
-anything to other people, deleting data, irreversible production changes and
-granting permissions. The session skips that step, finishes the rest and leaves
-the question in its final message.
+passwords, payments, sending messages to other people, deleting data,
+migrations and granting permissions, plus commits, merging, pushing, deploying
+and publishing unless you allowed them. The session skips that step, finishes
+the rest and leaves the question in its final message.
+
+### Let autopilot merge, push, deploy and publish
+
+By default those wait for you. To hand them over, name them in
+`~/.claude/needs-you/settings.json`:
+
+```json
+{ "NEEDS_YOU_AUTOPILOT_ALLOW": "commit,merge,push,deploy,publish" }
+```
+
+Any subset works (`"merge,deploy"`). Then a question, a plan, a permission or
+an app button (commit, open or merge a pull request) for those steps is
+decided like any other: the session takes its own recommendation. Paying or
+spending, logins and secrets, sending messages or e-mails, deleting, force
+pushing, migrations, live mode and access always wait for you; they cannot be
+allowed. `nb-autopilot status` says what is allowed. Claude Code's own
+permission rules and auto mode still apply: a command they block waits for you.
 
 Before you trust it with a night:
 
 - Autopilot approves plans and grants permissions through the hook's own
   decision, the same as your click. It checks the request's text (the
   question, the plan, the command or tool and its input) for steps only you may
-  take: merge, push, deploy, publish, release, send, email, post, delete,
+  take: merge, push, deploy, publish, release, commit, pull request (these
+  five groups can be allowed, see above), send, email, delete,
   `rm`, force, pay, refund, any spending (budgets, prices, amounts in USD, EUR,
   PLN), archive, rename a repo, close a PR or issue, cancel, production,
   migrations, imports, limits, keys and live mode, accounts, access and
   sharing, privacy and tracking, login, password, credential, secret, token,
-  sudo, commit, pull request, ssh, and a `curl` that sends data, in English and
+  sudo, ssh, and a `curl` that sends data, in English and
   Polish. Those wait for you. It is a word list, so it errs on the side of
   waiting.
 - The report shows the answer each session was told to take. What the session
@@ -183,12 +209,16 @@ Before you trust it with a night:
   recommendation is right.
 - No record, no answer: if a decision cannot be written to the log, autopilot
   does not answer and the request goes to the window instead.
-- Autopilot answers only while you are away: no keyboard or mouse input for
-  `NEEDS_YOU_AUTOPILOT_IDLE_MINUTES` (default 5). While you are at the
-  computer, or when the system cannot tell, every request waits for you in the
-  window.
+- Autopilot for all sessions answers only while you are away: no keyboard or
+  mouse input for `NEEDS_YOU_AUTOPILOT_IDLE_MINUTES` (default 5). While you are
+  at the computer, or when the system cannot tell, those requests wait for you
+  in the window. A session you switched on yourself answers also while you are
+  there.
 - Autopilot for all sessions ends at the time you set, at most 24 hours ahead.
-  A ticked session stays on autopilot for a day at most, then goes off by itself.
+  A session's own autopilot ends at its time limit, or after a day without
+  one, then goes off by itself.
+- A question that was already on screen before autopilot was switched on still
+  waits for your click; autopilot answers from the next one.
 
 ## Settings
 
@@ -210,7 +240,8 @@ but a session only sees it if it started after the change.
 | `NEEDS_YOU_LANG` | A built-in translation of every text: `pl` (Polish). [Add yours](texts/). | English |
 | `NEEDS_YOU_IDLE_CMD` | A shell command to run when a request comes while you are away from the computer, for example a message to your phone. It gets `NEEDS_YOU_MESSAGE`, `NEEDS_YOU_SESSION_TITLE`, `NEEDS_YOU_SESSION_ID`, and one line of text as `$1`. It does not run when the idle time is unknown. | none |
 | `NEEDS_YOU_IDLE_MINUTES` | Minutes without keyboard or mouse input that count as away, for `NEEDS_YOU_IDLE_CMD` | `10` |
-| `NEEDS_YOU_AUTOPILOT_IDLE_MINUTES` | Autopilot answers only after this many minutes without keyboard or mouse input; `0` answers at once, also when the idle time is unknown | `5` |
+| `NEEDS_YOU_AUTOPILOT_IDLE_MINUTES` | Autopilot for all sessions answers only after this many minutes without keyboard or mouse input; `0` answers at once, also when the idle time is unknown. A session's own autopilot does not wait. | `5` |
+| `NEEDS_YOU_AUTOPILOT_ALLOW` | Steps autopilot may decide although only you could before: any of `commit`, `merge`, `push`, `deploy`, `publish`, comma-separated. Money, secrets, deleting, messages and access always wait. | none |
 | `NEEDS_YOU_IDLE_SECONDS_CMD` | A command that prints the seconds since your last input, for a system the plugin cannot read (for example KDE: `qdbus org.freedesktop.ScreenSaver /ScreenSaver GetSessionIdleTime`) | none |
 | `NEEDS_YOU_WINDOW` | `0` turns the window off: a banner, a notification or a dialog per request instead | `1` |
 | `NEEDS_YOU_WEB` | `1` uses the browser page on macOS too | `0` |
@@ -226,7 +257,10 @@ Any single text can also be set on its own (it wins over the translation):
 `NEEDS_YOU_AP_START` (`Autopilot until`), `NEEDS_YOU_AP_STOP`,
 `NEEDS_YOU_AP_ON`, `NEEDS_YOU_AP_OFF`, `NEEDS_YOU_PLAN`,
 `NEEDS_YOU_PERMISSION`, `NEEDS_YOU_BLOCKED`, `NEEDS_YOU_WAITING`,
-`NEEDS_YOU_RESUME_HINT`, `NEEDS_YOU_COPY`, `NEEDS_YOU_COPIED`, for the page
+`NEEDS_YOU_RESUME_HINT`, `NEEDS_YOU_COPY`, `NEEDS_YOU_COPIED`, for a
+session's autopilot menu and its decisions `NEEDS_YOU_AP_NO_LIMIT`,
+`NEEDS_YOU_AP_FOR` (`For`), `NEEDS_YOU_AP_UNTIL` (`Until`),
+`NEEDS_YOU_AP_TURN_OFF`, `NEEDS_YOU_AP_DECIDED` and `NEEDS_YOU_ROW_DECIDED`, for the page
 `NEEDS_YOU_WEB_HINT`, `NEEDS_YOU_OPEN_APP` and `NEEDS_YOU_SHOW_HANDLED`, and for
 the fallback dialog `NEEDS_YOU_OPEN` and `NEEDS_YOU_LATER`.
 
@@ -284,7 +318,9 @@ troubleshooting.
   Bash, Claude Code runs hooks in PowerShell and this plugin does nothing.
 - The page cannot tell whether it is still open in your browser, so a request
   opens it again after `NEEDS_YOU_REOPEN_MINUTES` (default 2 hours), and its
-  Autopilot buttons copy a command instead of running it.
+  Autopilot buttons copy a command instead of running it. The time limit menu,
+  the countdown and the decisions per row are in the macOS window only; on the
+  page use `nb-autopilot session on ID --for 2h` and `nb-autopilot report`.
 - Sessions that already waited before they ran again are found for the Claude
   desktop app only; a terminal session shows up with its next request.
 - It runs while your computer is awake and Claude Code is open.
@@ -323,7 +359,7 @@ Merge it with the hooks you already have. Then run
 
 ```bash
 bash tests/test.sh            # the inbox: 68 checks
-bash tests/autopilot-test.sh  # autopilot: 107 checks
+bash tests/autopilot-test.sh  # autopilot: 150 checks
 bash tests/scan-test.sh       # sessions that already wait: 24 checks
 bash tests/platform-test.sh   # Linux, Windows and macOS branches: 87 checks
 bash tests/window-test.sh     # macOS: builds the window and renders it to a PNG

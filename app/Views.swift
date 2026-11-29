@@ -52,16 +52,21 @@ class Card: NSView {
   }
 }
 
-// One session. A click anywhere but the autopilot switch opens it.
+// One session. A click anywhere but the autopilot switch opens it. The switch
+// opens a menu: on without a limit, for some hours, until the top bar's time,
+// or off. While on with a limit it counts down the time left.
 final class RowView: Card {
   let entry: Entry
   var resume: NSTextField?
   var onOpen: ((Entry) -> Void)?
-  init(_ e: Entry, autopilot: Bool, onToggle: @escaping (Entry, Bool) -> Void) {
+  var menuTargets: [Target] = []
+  init(_ e: Entry, autopilot ap: SessionAutopilot?, decided: Decided?, untilTime: String,
+       onAutopilot: @escaping (Entry, [String]) -> Void) {
+    let autopilot = ap != nil
     entry = e
     super.init(frame: .zero)
     if e.done { fill = .clear; stroke = C.border.withAlphaComponent(0.5) } else { accent = C.orange }
-    alphaValue = e.done ? 0.55 : 1
+    alphaValue = e.done && !e.file.isEmpty ? 0.55 : 1   // a row without a request (on autopilot, decided) stays readable
     let meta = (e.file.isEmpty ? [] : [timeLabel(e.ts), e.section, e.project].filter { !$0.isEmpty } + (e.done ? [T.handled] : []))
     let top = label(meta.joined(separator: "  ·  "), font(11, "Medium"), C.muted)
     let title = label(e.title.isEmpty ? "Claude Code" : e.title, font(14, "Bold"), C.ink)
@@ -72,13 +77,34 @@ final class RowView: Card {
     // A terminal session has no link: a click copies the command that returns to it.
     resume = e.link.isEmpty && !e.resume.isEmpty
       ? label("\(T.resumeHint)\n\(e.resume)", NSFont.monospacedSystemFont(ofSize: 11, weight: .regular), C.muted, lines: 4) : nil
-    let toggle = Target { onToggle(e, !autopilot) }
-    let sw = pill((autopilot ? "● " : "○ ") + T.rowAutopilot, filled: autopilot, size: 11, toggle)
+    // What autopilot decided for this session in the last day.
+    let did = decided.map { d in
+      label("↳ \(T.apDecided) \(d.count)×  ·  \(timeLabel(d.last))  \(d.text)", font(12, "Medium"), C.blue, lines: 2)
+    }
+    var swTitle = (autopilot ? "● " : "○ ") + T.rowAutopilot
+    if let a = ap, a.ends > 0 { swTitle += "  \(timeLeft(a.ends))" }
+    var sw: NSButton!
+    let toggle = Target { [unowned self] in
+      let menu = NSMenu()
+      func item(_ t: String, _ extra: [String]) {
+        let target = Target { onAutopilot(e, extra) }
+        self.menuTargets.append(target)
+        let i = NSMenuItem(title: t, action: #selector(Target.fire), keyEquivalent: "")
+        i.target = target
+        menu.addItem(i)
+      }
+      item(T.apNoLimit, ["on"])
+      for h in [1, 2, 4, 8] { item("\(T.apFor) \(h) h", ["on", "--for", "\(h)h"]) }
+      item("\(T.apUntilRow) \(untilTime)", ["on", "--until", untilTime])
+      if autopilot { menu.addItem(.separator()); item(T.apTurnOff, ["off"]) }
+      menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sw.bounds.height + 4), in: sw)
+    }
+    sw = pill(swTitle, filled: autopilot, size: 11, toggle)
     sw.isEnabled = !e.session.isEmpty && e.session != "none"
     let head = NSStackView(views: [title, NSView(), sw])
     head.orientation = .horizontal
     title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    let col = NSStackView(views: [top, head, msg] + (resume.map { [$0] } ?? []))
+    let col = NSStackView(views: [top, head, msg] + (did.map { [$0] } ?? []) + (resume.map { [$0] } ?? []))
     col.orientation = .vertical
     col.alignment = .leading
     col.spacing = 3
@@ -92,6 +118,7 @@ final class RowView: Card {
       msg.widthAnchor.constraint(equalTo: head.widthAnchor),
     ])
     resume?.widthAnchor.constraint(equalTo: head.widthAnchor).isActive = true
+    did?.widthAnchor.constraint(equalTo: head.widthAnchor).isActive = true
   }
   required init?(coder: NSCoder) { nil }
   override func mouseUp(with event: NSEvent) { onOpen?(entry) }
@@ -200,8 +227,11 @@ final class Inbox: NSObject {
   func refresh(force: Bool = false) {
     let entries = loadEntries()
     let ap = loadAutopilot()
+    // A time limit counts down: the minute is part of the signature then.
+    let ticking = ap.sessions.values.contains { $0.ends > 0 }
     let sig = entries.map { "\($0.file)|\($0.ts)|\($0.done)|\($0.msg)|\($0.title)" }.joined(separator: "\n")
-      + "|\(ap.until ?? "")|\(ap.sessions.keys.sorted())"
+      + "|\(ap.until ?? "")|\(ap.sessions.map { "\($0.key):\($0.value.ends)" }.sorted())|\(decisionsStamp())"
+      + (ticking ? "|\(Int(Date().timeIntervalSince1970 / 60))" : "")
     if !force && sig == signature { return }
     signature = sig
 
@@ -243,21 +273,29 @@ final class Inbox: NSObject {
 
     list.arrangedSubviews.forEach { $0.removeFromSuperview() }
     // A session on its own autopilot keeps a row, and so its switch, even when
-    // it has no request in the inbox (cleared, expired, or all answered).
-    let listed = Set(entries.map { $0.session })
-    let onAutopilot = ap.sessions.filter { !listed.contains($0.key) }.sorted { $0.key < $1.key }.map { id, title in
-      Entry(file: "", session: id, title: title, section: "", project: "", msg: T.rowOnAutopilot,
+    // it has no request in the inbox (cleared, expired, or all answered). So
+    // does a session autopilot decided for in the last day, newest first.
+    let decided = loadDecisions()
+    var listed = Set(entries.map { $0.session })
+    func row(_ id: String, _ title: String, _ msg: String) -> Entry {
+      Entry(file: "", session: id, title: title, section: "", project: "", msg: msg,
             link: id.hasPrefix("local_") ? "claude://claude.ai/epitaxy/\(id)" : "",
             ts: 0, doneTs: 0, done: true)
     }
-    let rows = entries + onAutopilot
+    let onAutopilot = ap.sessions.filter { !listed.contains($0.key) }.sorted { $0.key < $1.key }
+      .map { row($0.key, $0.value.title, T.rowOnAutopilot) }
+    listed.formUnion(ap.sessions.keys)
+    let byAutopilot = decided.filter { !listed.contains($0.key) }.sorted { $0.value.last > $1.value.last }
+      .map { row($0.key, $0.value.title, T.rowDecided) }
+    let rows = entries + onAutopilot + byAutopilot
     if rows.isEmpty {
       list.addArrangedSubview(label(T.empty, font(14, "Medium"), C.muted))
       return
     }
     for e in rows {
-      let row = RowView(e, autopilot: ap.sessions[e.session] != nil) { [unowned self] e, on in
-        runAutopilot(["session", on ? "on" : "off", e.session, e.title])
+      let row = RowView(e, autopilot: ap.sessions[e.session], decided: decided[e.session],
+                        untilTime: untilText()) { [unowned self] e, extra in
+        runAutopilot(["session", extra[0], e.session, e.title] + extra.dropFirst())
         self.refresh(force: true)
       }
       row.onOpen = { [unowned self, unowned row] e in
