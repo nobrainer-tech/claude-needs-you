@@ -61,6 +61,9 @@
   code { flex: 1; min-width: 0; font: 12px/1.4 ui-monospace, "SF Mono", Consolas, "DejaVu Sans Mono", monospace;
     background: var(--canvas); border: 1px solid rgba(171, 183, 204, .7); border-radius: 6px; padding: 5px 8px;
     white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+  .search { width: 100%; font: inherit; font-size: 13px; padding: 7px 10px; margin: 4px 0 10px; border: 1px solid var(--border);
+    border-radius: 8px; background: var(--surface); color: var(--ink); }
+  .search:focus { outline: 2px solid var(--blue); outline-offset: -1px; }
   .empty { color: var(--muted); font-weight: 500; padding: 8px 0; }
   .hint { margin: 12px 0 4px; font-size: 11px; color: var(--muted); }
   footer { display: flex; justify-content: flex-end; }
@@ -75,6 +78,7 @@
 <body>
 <main>
   <header><img src="logo-64.png" alt=""><h1 id="heading">Claude needs you</h1></header>
+  <input class="search" id="search" type="search" autocomplete="off" spellcheck="false">
   <div class="bar" id="bar"></div>
   <ol id="list"></ol>
   <p class="hint" id="hint"></p>
@@ -94,7 +98,8 @@ const EN = {
   AP_ON: "Autopilot on until", AP_OFF: "Autopilot off", AP_START: "Autopilot until", AP_STOP: "Stop autopilot",
   OPEN_APP: "Open in Claude", COPY: "Copy", COPIED: "Copied. Paste it in a terminal.",
   COPY_FAILED: "Could not copy the command. Select it and copy it by hand.",
-  RESUME_HINT: "Return to it in a terminal:"
+  RESUME_HINT: "Return to it in a terminal:",
+  SEARCH: "Search sessions", NO_MATCH: "No session matches."
 };
 let T = EN, data = null, signature = "";
 const $ = (id) => document.getElementById(id);
@@ -179,9 +184,17 @@ function render() {
   const quiet = Object.keys(sessions).filter((id) => !listed.has(id)).sort()
     .map((id) => ({ session: id, title: sessions[id], msg: T.ROW_ON_AUTOPILOT, done: true, quiet: true,
                     link: id.startsWith("local_") ? "claude://claude.ai/epitaxy/" + id : "" }));
-  const rows = entries.filter((e) => !(e.done && hidden())).concat(quiet);
+  const all = entries.filter((e) => !(e.done && hidden())).concat(quiet);
+  // The search field: every word in the title, section, project, message or id,
+  // ignoring case and accents.
+  const words = fold($("search").value).split(/\s+/).filter(Boolean);
+  const rows = all.filter((e) => {
+    const hay = fold([e.title, e.section, e.project, e.msg, e.session].filter(Boolean).join(" "));
+    return words.every((w) => hay.includes(w));
+  });
+  $("search").placeholder = T.SEARCH;
   const list = $("list"); list.replaceChildren();
-  if (!rows.length) { list.appendChild(el("li", "empty", T.EMPTY)); }
+  if (!rows.length) { list.appendChild(el("li", "empty", all.length ? T.NO_MATCH : T.EMPTY)); }
   for (const e of rows) {
     const li = el("li", e.done ? "done" : "waiting");
     if (!e.quiet) {
@@ -214,6 +227,11 @@ function render() {
   }
   $("hint").textContent = T.WEB_HINT;
 }
+
+function fold(s) {
+  return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/gi, "l").toLowerCase();
+}
+$("search").addEventListener("input", () => { if (data) render(); });
 
 // data.js calls this; it is loaded again every two seconds.
 window.needsYou = function (d) {

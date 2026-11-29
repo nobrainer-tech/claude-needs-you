@@ -215,6 +215,17 @@ func runScan() {
   try? p.run()
 }
 
+// The search field: every word must appear in the session's title, section,
+// project, message or id, ignoring case and accents (ł too).
+func fold(_ s: String) -> String {
+  s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    .replacingOccurrences(of: "ł", with: "l")
+}
+func matches(_ e: Entry, _ query: String) -> Bool {
+  let hay = fold([e.title, e.section, e.project, e.msg, e.session].joined(separator: " "))
+  return fold(query).split(whereSeparator: { $0.isWhitespace }).allSatisfy { hay.contains($0) }
+}
+
 func timeLabel(_ ts: TimeInterval) -> String {
   let d = Date(timeIntervalSince1970: ts)
   let f = DateFormatter()

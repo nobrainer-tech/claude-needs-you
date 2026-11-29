@@ -212,6 +212,7 @@ same web-fonts-installed "$(find "$W/fonts" -name '*.ttf' | wc -l | tr -d ' ')" 
 check web-data-has-entry "$(cat "$W/data.js")" '"msg":"Which colour for the button?"' 1
 check web-data-has-link "$(cat "$W/data.js")" '"link":"claude://claude.ai/epitaxy/local_test"' 1
 check web-data-has-texts "$(cat "$W/data.js")" '"TITLE":"Claude czeka na Ciebie"' 1
+check web-data-has-search-text "$(cat "$W/data.js")" '"SEARCH":"Szukaj sesji"' 1
 check web-data-keeps-commands-out "$(cat "$W/data.js")" "not-for-the-page" 0
 check web-data-is-a-call "$(head -c 9 "$W/data.js")" "needsYou(" 1
 expect web-opened-once "BROWSER $W/index.html" 1

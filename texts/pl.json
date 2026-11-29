@@ -30,5 +30,7 @@
   "NEEDS_YOU_AP_UNTIL": "Do",
   "NEEDS_YOU_AP_TURN_OFF": "Wyłącz",
   "NEEDS_YOU_AP_DECIDED": "Autopilot zdecydował",
-  "NEEDS_YOU_ROW_DECIDED": "Autopilot odpowiadał za tę rozmowę."
+  "NEEDS_YOU_ROW_DECIDED": "Autopilot odpowiadał za tę rozmowę.",
+  "NEEDS_YOU_SEARCH": "Szukaj sesji",
+  "NEEDS_YOU_NO_MATCH": "Żadna sesja nie pasuje."
 }

@@ -3,7 +3,7 @@
 # Builds it, renders a demo inbox to a PNG and checks that a second copy exits
 # while the first one holds the lock. Needs the Swift compiler (Xcode Command
 # Line Tools); skips with a note when it is missing.
-# Usage: bash tests/window-test.sh [OUT.png]
+# Usage: bash tests/window-test.sh [OUT.png [FILTERED.png]]
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK=$(mktemp -d /tmp/needs-you-window.XXXXXX)
@@ -61,6 +61,13 @@ if "$ROOT/bin/needs-you-window" --snapshot "$out" && [ "$(wc -c < "$out")" -gt 2
 else
   fail snapshot
 fi
+# The search field filters the list: words in any order, without case or accents.
+if "$ROOT/bin/needs-you-window" --snapshot "$WORK/filtered.png" "FLAKY shop" && [ "$(wc -c < "$WORK/filtered.png")" -gt 20000 ]; then
+  pass snapshot-filtered
+else
+  fail snapshot-filtered
+fi
+[ -n "${2:-}" ] && cp "$WORK/filtered.png" "$2"
 if [ -f "$I/local_old.json" ]; then fail older-than-a-day-removed; else pass older-than-a-day-removed; fi
 
 # One window per user: while the first copy runs, a second one exits at once.

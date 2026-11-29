@@ -134,6 +134,7 @@ final class Inbox: NSObject {
   let status = NSTextField(labelWithString: "")
   let until = NSDatePicker()
   let bar = NSStackView()
+  let search = NSSearchField()
   var footer: NSStackView!
   var signature = ""
   var targets: [Target] = []
@@ -176,6 +177,15 @@ final class Inbox: NSObject {
     targets.append(untilT)
     until.target = untilT
     until.action = #selector(Target.fire)
+    // Filters the list as you type; it stays across refreshes.
+    search.placeholderString = T.search
+    search.font = font(13)
+    search.sendsSearchStringImmediately = true
+    search.stringValue = startFilter
+    let searchT = Target { [unowned self] in self.refresh(force: true) }
+    targets.append(searchT)
+    search.target = searchT
+    search.action = #selector(Target.fire)
     status.font = font(12, "SemiBold")
     bar.orientation = .horizontal
     bar.spacing = 8
@@ -211,13 +221,14 @@ final class Inbox: NSObject {
     footer = NSStackView(views: [NSView(), flow])
     footer.orientation = .horizontal
 
-    let root = NSStackView(views: [brand, bar, scroll, hint, footer])
+    let root = NSStackView(views: [brand, search, bar, scroll, hint, footer])
     root.orientation = .vertical
     root.alignment = .leading
     root.spacing = 12
     root.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 12, right: 16)
     root.setCustomSpacing(4, after: hint)
-    for v in [bar, scroll, hint, footer] as [NSView] { v.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -32).isActive = true }
+    root.setCustomSpacing(8, after: search)
+    for v in [search, bar, scroll, hint, footer] as [NSView] { v.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -32).isActive = true }
     scroll.setContentHuggingPriority(.defaultLow, for: .vertical)
     window.contentView = root
     refresh(force: true)
@@ -287,9 +298,11 @@ final class Inbox: NSObject {
     listed.formUnion(ap.sessions.keys)
     let byAutopilot = decided.filter { !listed.contains($0.key) }.sorted { $0.value.last > $1.value.last }
       .map { row($0.key, $0.value.title, T.rowDecided) }
-    let rows = entries + onAutopilot + byAutopilot
+    let query = search.stringValue.trimmingCharacters(in: .whitespaces)
+    let all = entries + onAutopilot + byAutopilot
+    let rows = query.isEmpty ? all : all.filter { matches($0, query) }
     if rows.isEmpty {
-      list.addArrangedSubview(label(T.empty, font(14, "Medium"), C.muted))
+      list.addArrangedSubview(label(all.isEmpty ? T.empty : T.noMatch, font(14, "Medium"), C.muted))
       return
     }
     for e in rows {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 (2026-11-29)
+
+- A search field at the top of the window and the page filters the list as you
+  type: by title, sidebar section, project, question or session id, every
+  word in any order, ignoring case and accents.
+
 ## 0.6.0 (2026-11-29)
 
 - A session's own autopilot answers also while you are at the computer.
