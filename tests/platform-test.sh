@@ -243,6 +243,14 @@ check web-follows-autopilot-off "$(cat "$W/data.js")" '"until_epoch":null' 1
 check title-keeps-its-slash "$("$AP" status)" "on for /review (local_x)" 1
 settle "$W/data.js" '"title":"/review"'
 check web-session-title-and-start "$(cat "$W/data.js")" '"local_x":{"title":"/review","since":' 1
+# A session past its time limit leaves the page too.
+"$AP" session on local_y "limited" --for 1h >/dev/null
+settle "$W/data.js" '"local_y"'
+check web-session-ends-exported "$(cat "$W/data.js")" '"ends":' 1
+jq --argjson t "$(( $(date +%s) - 60 ))" '.sessions.local_y.ends = $t' "$HOME/.claude/needs-you/autopilot.json" > "$WORK/ap.json" \
+  && mv "$WORK/ap.json" "$HOME/.claude/needs-you/autopilot.json"
+"$WINDOW_REAL" --refresh
+check web-session-past-limit-left-out "$(cat "$W/data.js")" '"local_y"' 0
 "$AP" session off local_x >/dev/null
 
 sleep 1   # background refreshes of the switches above are done

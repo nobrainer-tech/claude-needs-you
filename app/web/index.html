@@ -87,7 +87,7 @@
 const EN = {
   TITLE: "Claude needs you", WAITING_COUNT: "waiting", HANDLED: "handled",
   EMPTY: "No session is waiting for you.",
-  WEB_HINT: "Open a desktop-app session with its button. For a terminal session, copy the command and run it in a terminal. Autopilot switches copy a command: run it in a terminal, or tell any session \"autopilot until 8\".",
+  WEB_HINT: "Open a desktop-app session with its button. For a terminal session, copy the command and run it in a terminal. Autopilot switches copy a command: run it in a terminal, or tell any session \"autopilot until 8\". A session's Autopilot answers for it even while you are here (add --for 2h for a time limit), Autopilot for all only while you are away. Payments, passwords, deleting and access always wait for you; commits, merges, pushes, deploys and publishing too, unless allowed in the settings.",
   CLEAR: "Hide handled", SHOW_HANDLED: "Show handled", ROW_AUTOPILOT: "Autopilot",
   ROW_ON_AUTOPILOT: "On autopilot: this session answers its own questions.",
   ROW_AP_PENDING: "Autopilot answers from the next request. This one is still waiting: open the session and answer it.",
@@ -148,7 +148,8 @@ function render() {
   // Autopilot runs out by the clock, also while nothing writes data.js.
   const ap = data.autopilot || {}, now = Date.now() / 1000, sessions = {};
   for (const [id, s] of Object.entries(ap.sessions || {})) {
-    if (s && typeof s === "object" && now - (s.since || 0) < 86400) sessions[id] = s.title || "";
+    // A day at most, or until its time limit (ends), by this browser's clock too.
+    if (s && typeof s === "object" && now - (s.since || 0) < 86400 && (s.ends == null || s.ends > now)) sessions[id] = s.title || "";
   }
   const until = ap.until && ap.until_epoch > now ? ap.until : null;
   const waiting = entries.filter((e) => !e.done).length;

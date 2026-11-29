@@ -39,16 +39,17 @@ autopilot_owner_away() {
   ny_owner_away "$minutes" 5
 }
 
-# Steps only the owner may take, in English and Polish: paying or spending,
+# Steps only the owner may take, in English and Polish: deleting or force
+# pushing (git push -d, -f, --delete, --mirror, --prune, :ref, +ref), paying or spending,
 # logins and secrets, sending messages, deleting, archiving, closing,
 # cancelling, migrations, live mode, permissions and access. Autopilot never
 # decides these. Checked in the question, its options (labels and
 # descriptions) and suggested answers, the plan, and a permission's tool and
 # whole input.
-AP_FLOOR='archiv|rename[a-z ]*repo|close (the )?(pr|pull|issue)|\bcancel|budget|spend|\b(usd|eur|pln)\b|[$€£][0-9]|[0-9] ?(zł|usd|eur|pln)\b|invoice|billing|migrat|account|archiwiz|nazw[ęy] repo|anul[ouj]|klucz|\bkeys?\b|tryb live|live mode|\bprice|\bcen[aęyo]\b|dostęp|access|udostępn|\bshare|\bimport|\blimit|polityk|privacy|\bga4\b|tracking|usuw|budżet|wydat|koszt|faktur|konto|konta|delet|drop|remove|\brm\b|truncate|reset --hard|--force|purchas|(\b|_)pay|refund|login|log in|password|credential|permission|secret|token|sudo|(\b|_)send(\b|_)|e-?mail\b|curl[^|;]*(-X|--data|-d |-F )|\bssh\b|\bscp\b|wyślij|usu[nń]|kasow|zapła|płatno|hasł|zalog|uprawnie|zgod'
+AP_FLOOR='push[^|;&]*( -[a-zA-Z]*[dfD]\b| --delete| --mirror| --prune| :| \+)|archiv|rename[a-z ]*repo|close (the )?(pr|pull|issue)|\bcancel|budget|spend|\b(usd|eur|pln)\b|[$€£][0-9]|[0-9] ?(zł|usd|eur|pln)\b|invoice|billing|migrat|account|archiwiz|nazw[ęy] repo|anul[ouj]|klucz|\bkeys?\b|tryb live|live mode|\bprice|\bcen[aęyo]\b|dostęp|access|udostępn|\bshare|\bimport|\blimit|polityk|privacy|\bga4\b|tracking|usuw|budżet|wydat|koszt|faktur|konto|konta|delet|drop|remove|\brm\b|truncate|reset --hard|--force|purchas|(\b|_)pay|refund|login|log in|password|credential|permission|secret|token|sudo|(\b|_)send(\b|_)|e-?mail\b|curl[^|;]*(-X|--data|-d |-F )|\bssh\b|\bscp\b|wyślij|usu[nń]|kasow|zapła|płatno|hasł|zalog|uprawnie|zgod'
 # Steps the owner may hand to autopilot with NEEDS_YOU_AUTOPILOT_ALLOW
 # (hooks/settings.sh). Until then they wait like the ones above.
-AP_STEP_commit='commit|pull request|gh pr|\bpr ?#'
+AP_STEP_commit='commit|gh pr create|(open|create|otw[oó]rz|utw[oó]rz|za[lł][oó]ż)[a-ząćęłńóśźż ]*(pull request|\bpr\b)'
 AP_STEP_merge='merg|scal'
 AP_STEP_push='push|wypchn'
 AP_STEP_deploy='deploy|wdro|wgra|vercel|production|produkcj|release'
@@ -70,6 +71,12 @@ for ap_step in commit merge push deploy publish; do
   esac
 done
 unset ap_step ap_re ap_name
+# Any mention of a pull request waits unless the owner allowed either opening
+# (commit) or merging them; the groups above tell the two apart.
+case ",$AP_ALLOWED," in
+  *,commit,*|*,merge,*) ;;
+  *) OWNER_ONLY="$OWNER_ONLY|pull request|gh pr|\bpr ?#" ;;
+esac
 
 autopilot_owner_only() {
   printf '%s' "$INPUT" | jq -e --arg re "$OWNER_ONLY" --arg ev "$EVENT" '

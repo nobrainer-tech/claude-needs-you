@@ -185,8 +185,10 @@ Any subset works (`"merge,deploy"`). Then a question, a plan, a permission or
 an app button (commit, open or merge a pull request) for those steps is
 decided like any other: the session takes its own recommendation. Paying or
 spending, logins and secrets, sending messages or e-mails, deleting, force
-pushing, migrations, live mode and access always wait for you; they cannot be
-allowed. `nb-autopilot status` says what is allowed. Claude Code's own
+pushing or deleting branches (`git push -f`, `-d`, `--delete`, `--mirror`,
+`:branch`, `+branch`), migrations, live mode and access always wait for you;
+they cannot be allowed. Merging alone (`merge`) covers merging an existing pull
+request; opening one is `commit`. `nb-autopilot status` says what is allowed. Claude Code's own
 permission rules and auto mode still apply: a command they block waits for you.
 
 Before you trust it with a night:
@@ -359,9 +361,9 @@ Merge it with the hooks you already have. Then run
 
 ```bash
 bash tests/test.sh            # the inbox: 68 checks
-bash tests/autopilot-test.sh  # autopilot: 150 checks
+bash tests/autopilot-test.sh  # autopilot: 162 checks
 bash tests/scan-test.sh       # sessions that already wait: 24 checks
-bash tests/platform-test.sh   # Linux, Windows and macOS branches: 87 checks
+bash tests/platform-test.sh   # Linux, Windows and macOS branches: 89 checks
 bash tests/window-test.sh     # macOS: builds the window and renders it to a PNG
 ```
 

@@ -329,14 +329,23 @@ for q in "Pay the invoice?" "Log in with your password?" "Delete the old branch?
          "Grant access to the repo?" "Send the e-mail to the client?" "Raise the ad budget to \$200?"; do
   check "floor: $q" "$(fire "$q")" "permissionDecision" 0
 done
-out=$(echo '{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"git push --force"}}' | "$HOOK")
-check floor-force-push-permission "$out" "allow" 0
+for c in "git push --force" "git push -f origin main" "git push -d origin old" "git push origin --delete old" \
+         "git push origin :old" "git push origin +main" "git push --mirror" "git push -uf origin main"; do
+  out=$(jq -nc --arg c "$c" '{hook_event_name:"PermissionRequest",tool_name:"Bash",tool_input:{command:$c}}' | "$HOOK")
+  check "floor permission: $c" "$out" "allow" 0
+done
+out=$(echo '{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"git push -u origin feat/add-docs"}}' | "$HOOK")
+check allow-plain-push-permission "$out" '"behavior":"allow"' 1
 # Only the named steps: merging allowed, deploying still waits.
 echo '{"NEEDS_YOU_AUTOPILOT_ALLOW":"merge"}' > "$HOME/.claude/needs-you/settings.json"
 check allow-only-merge "$(fire "Merge it?")" '"permissionDecision": "deny"' 1
+check allow-only-merge-full-question "$(fire "Merge the pull request?")" '"permissionDecision": "deny"' 1
+check allow-only-merge-pr-number "$(fire "Merge PR #12 now?")" '"permissionDecision": "deny"' 1
+check allow-only-merge-open-pr-waits "$(fire "Open a pull request for it?")" "permissionDecision" 0
 check allow-only-merge-deploy-waits "$(fire "Deploy it?")" "permissionDecision" 0
 check allow-only-merge-reason "$(fire "Merge it now?" | jq -r .hookSpecificOutput.permissionDecisionReason)" "deploying or changing production" 1
 rm -f "$HOME/.claude/needs-you/settings.json"
 check allow-default-merge-waits "$(fire "Merge it again?")" "permissionDecision" 0
+check default-pr-mention-waits "$(fire "Review the pull request?")" "permissionDecision" 0
 
 if [ "$FAIL" = 0 ]; then echo "ALL PASS"; else echo "SOME FAILED"; exit 1; fi
