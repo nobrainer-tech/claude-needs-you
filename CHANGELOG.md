@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0 (2026-11-29)
+
+- A session's own autopilot answers also while you are at the computer.
+  Autopilot for all sessions still waits until you are away.
+- A session's autopilot takes a time limit: no limit (a day at most), 1, 2, 4
+  or 8 hours, or until a time, from its switch in the window or with
+  `nb-autopilot session on ID --for 2h | --until 14:00`. The switch counts
+  down the time left.
+- Each row in the window says what autopilot decided for that session, and a
+  session autopilot answered for keeps a row for a day.
+- `NEEDS_YOU_AUTOPILOT_ALLOW` hands commits, merges, pushes, deploys and
+  publishing to autopilot (any of them). Money, secrets, deleting, messages
+  and access always wait for you.
+
 ## 0.5.1 (2026-11-26)
 
 - The macOS window shows its whole hint again: it was cut after two lines, so

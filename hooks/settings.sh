@@ -32,3 +32,16 @@ case "${NEEDS_YOU_LANG:-}" in
   ""|*[!a-z]*) ;;
   *) needs_you_load "$ROOT/texts/$NEEDS_YOU_LANG.json" ;;
 esac
+
+# Steps the owner hands to autopilot: NEEDS_YOU_AUTOPILOT_ALLOW, a comma list
+# of commit, merge, push, deploy, publish. Prints the known ones, in that
+# order, comma-separated; an unknown name is left out (nb-autopilot status
+# names it).
+needs_you_autopilot_allow() {
+  local s out="" list=",${NEEDS_YOU_AUTOPILOT_ALLOW:-},"
+  list="${list// /}"
+  for s in commit merge push deploy publish; do
+    case "$list" in *",$s,"*) out="$out${out:+,}$s" ;; esac
+  done
+  printf '%s' "$out"
+}

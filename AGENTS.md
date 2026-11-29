@@ -19,25 +19,28 @@ two jobs:
 - **Autopilot.** Per session (the checkbox in the window) or for all sessions
   until a set time (`nb-autopilot on [HH:MM]`), the hook answers for the user:
   a question gets the session's own recommended answer, a plan is approved and
-  a permission is granted. It answers only while the user is away from the Mac
-  (no input for `NEEDS_YOU_AUTOPILOT_IDLE_MINUTES`, default 5) and for a day at
-  most. When the idle time cannot be read, it counts as present and autopilot
-  does not answer. Requests that name an owner-only step (merge, push, deploy, publish,
-  delete, archive, money, accounts, access, credentials, production) always go
-  to the window. Every decision is logged before it is made.
+  a permission is granted. Autopilot for all sessions answers only while the
+  user is away (no input for `NEEDS_YOU_AUTOPILOT_IDLE_MINUTES`, default 5;
+  unknown idle time counts as present); a session's own autopilot answers also
+  while the user is there, until its time limit (`--for`, `--until`) or for a
+  day at most. Requests that name an owner-only step (send, delete, archive,
+  money, accounts, access, credentials, migrations) always go to the window;
+  commit, merge, push, deploy and publish do too unless
+  `NEEDS_YOU_AUTOPILOT_ALLOW` names them. Every decision is logged before it is
+  made, and the window shows each session's decisions.
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
 | `hooks/needs-you.sh` | The hook. Reads hook JSON on stdin; writes inbox entries, opens the window; prints nothing or a `PreToolUse` deny. |
-| `hooks/autopilot.sh` | Autopilot part, sourced by the hook. Holds `OWNER_ONLY`, the regex of steps autopilot never decides. |
+| `hooks/autopilot.sh` | Autopilot part, sourced by the hook. Builds `OWNER_ONLY`, the regex of steps autopilot does not decide: `AP_FLOOR` (never) plus each `AP_STEP_*` group the owner did not allow. |
 | `hooks/platform.sh` | Everything that differs per system: OS, GNU/BSD `stat` and `date`, idle time, the app's data folder, opening, notifications, the resume command, locks (`ny_lock`). |
 | `hooks/powershell.sh` | Windows PowerShell scripts (idle time, toast), sent on stdin. |
 | `hooks/settings.sh` | Fills `NEEDS_YOU_*` variables from `~/.claude/needs-you/settings.json` and `texts/<lang>.json`. |
 | `hooks/session-info.sh` | Title, sidebar section, project and link of a desktop-app session. |
 | `hooks/hooks.json` | Wires the hook to `PreToolUse`, `Notification`, `PermissionRequest`, `PermissionDenied`, `UserPromptSubmit`, `PostToolUse`, `SessionStart`, `SessionEnd`. |
-| `bin/nb-autopilot` | CLI: `on [HH:MM]`, `off`, `session on\|off ID`, `status`, `report`, `doctor`. |
+| `bin/nb-autopilot` | CLI: `on [HH:MM]`, `off`, `session on ID [--for 2h\|--until HH:MM]`, `session off ID`, `status`, `report`, `doctor`. |
 | `bin/needs-you-window` | macOS: builds the Swift window once per source version into `~/Library/Caches/needs-you/bin/` and starts it. Linux, Windows (or `NEEDS_YOU_WEB=1`): installs the page to `~/.claude/needs-you/web/` and rewrites its `data.js` (`--refresh`). |
 | `bin/needs-you-scan` | Finds sessions that already wait (from transcripts and the app's own marks), also after an app restart. |
 | `app/*.swift` | The macOS window: Swift and AppKit, no dependencies. |
@@ -83,7 +86,8 @@ Tools.
 - The hook must never break a session: on any failure it exits silently
   (`exit 0`). Keep that property when adding code.
 - Autopilot fails closed: no log record, no decision. It never answers a request
-  that matches `OWNER_ONLY`; widen that list rather than narrow it.
+  that matches `OWNER_ONLY`; widen `AP_FLOOR` rather than narrow it, and never
+  move money, secrets, deleting or access into an `AP_STEP_*` group.
 - State lives in `~/.claude/needs-you/` (`inbox/`, `autopilot.json`,
   `decisions.jsonl`, `settings.json`, `web/`) and macOS builds in
   `~/Library/Caches/needs-you/`.

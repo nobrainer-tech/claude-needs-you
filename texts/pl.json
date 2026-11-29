@@ -3,7 +3,7 @@
   "NEEDS_YOU_WAITING_COUNT": "czeka",
   "NEEDS_YOU_HANDLED": "załatwione",
   "NEEDS_YOU_EMPTY": "Żadna sesja na Ciebie nie czeka.",
-  "NEEDS_YOU_HINT": "Kliknij sesję, aby ją otworzyć; sesja z terminala kopiuje polecenie powrotu do niej. Autopilot odpowiada za tę sesję jej własną rekomendacją, zatwierdza też plany i zgody; scalenia, push, wdrożenia, usuwanie, płatności i hasła czekają na Ciebie.",
+  "NEEDS_YOU_HINT": "Kliknij sesję, aby ją otworzyć; sesja z terminala kopiuje polecenie powrotu. Autopilot rozmowy odpowiada za nią także, gdy jesteś przy komputerze, autopilot dla wszystkich tylko pod Twoją nieobecność. Płatności, hasła, usuwanie i dostępy zawsze czekają na Ciebie; commity, scalenia, push, wdrożenia i publikacja też, chyba że dopuścisz je w ustawieniach.",
   "NEEDS_YOU_CLEAR": "Wyczyść załatwione",
   "NEEDS_YOU_ROW_AUTOPILOT": "Autopilot",
   "NEEDS_YOU_ROW_ON_AUTOPILOT": "Na autopilocie: ta sesja sama odpowiada na swoje pytania.",
@@ -23,6 +23,12 @@
   "NEEDS_YOU_RESUME_HINT": "Wróć do niej w terminalu:",
   "NEEDS_YOU_OPEN_APP": "Otwórz w Claude",
   "NEEDS_YOU_SHOW_HANDLED": "Pokaż załatwione",
-  "NEEDS_YOU_WEB_HINT": "Sesję aplikacji Claude otwiera jej przycisk. Sesję z terminala: skopiuj polecenie i uruchom je w terminalu. Przełączniki autopilota kopiują polecenie: uruchom je w terminalu albo napisz dowolnej sesji „autopilot do 8”.",
-  "NEEDS_YOU_COPY_FAILED": "Nie udało się skopiować polecenia. Zaznacz je i skopiuj ręcznie."
+  "NEEDS_YOU_WEB_HINT": "Sesję aplikacji Claude otwiera jej przycisk. Sesję z terminala: skopiuj polecenie i uruchom je w terminalu. Przełączniki autopilota kopiują polecenie: uruchom je w terminalu albo napisz dowolnej sesji „autopilot do 8”. Autopilot rozmowy odpowiada za nią także, gdy jesteś przy komputerze (dodaj --for 2h, by ograniczyć czas), autopilot dla wszystkich tylko pod Twoją nieobecność. Płatności, hasła, usuwanie i dostępy zawsze czekają na Ciebie; commity, scalenia, push, wdrożenia i publikacja też, chyba że dopuścisz je w ustawieniach.",
+  "NEEDS_YOU_COPY_FAILED": "Nie udało się skopiować polecenia. Zaznacz je i skopiuj ręcznie.",
+  "NEEDS_YOU_AP_NO_LIMIT": "Włącz bez limitu (do doby)",
+  "NEEDS_YOU_AP_FOR": "Na",
+  "NEEDS_YOU_AP_UNTIL": "Do",
+  "NEEDS_YOU_AP_TURN_OFF": "Wyłącz",
+  "NEEDS_YOU_AP_DECIDED": "Autopilot zdecydował",
+  "NEEDS_YOU_ROW_DECIDED": "Autopilot odpowiadał za tę rozmowę."
 }

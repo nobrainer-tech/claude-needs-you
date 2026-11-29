@@ -69,9 +69,10 @@ web_refresh() {
     jq -c --argjson now "$now" '
       ((.until_epoch // 0) > $now and (.until_epoch - $now) <= 86400) as $on
       | {until: (if $on then .until else null end), until_epoch: (if $on then .until_epoch else null end),
-         sessions: ((.sessions // {}) | with_entries(select((.value.periods // []) | length > 0 and .[-1][1] == null
-                      and ($now - (.[-1][0] // 0)) < 86400))   # a ticked session: a day at most
-                    | map_values({title: (.title // ""), since: .periods[-1][0]}))}' "$DATA/autopilot.json" 2>/dev/null \
+         sessions: ((.sessions // {}) | with_entries(select(((.value.periods // []) | length > 0 and .[-1][1] == null
+                      and ($now - (.[-1][0] // 0)) < 86400)   # a ticked session: a day at most,
+                      and ((.value.ends // null) == null or .value.ends > $now)))   # or until its time limit
+                    | map_values({title: (.title // ""), since: .periods[-1][0], ends: (.ends // null)}))}' "$DATA/autopilot.json" 2>/dev/null \
       || echo '{"until":null,"until_epoch":null,"sessions":{}}'
     # shellcheck disable=SC2086
     jq -nc --arg keys "$(printf '%s ' $TEXT_KEYS)" '

@@ -82,20 +82,58 @@ func loadEntries() -> [Entry] {
   }
 }
 
-// sessions: the sessions with their own autopilot on, id -> title.
-struct Autopilot { var until: String?; var sessions: [String: String] }
+// sessions: the sessions with their own autopilot on, id -> title and the end
+// of its time limit (0: none, so up to a day).
+struct SessionAutopilot { let title: String; let ends: TimeInterval }
+struct Autopilot { var until: String?; var sessions: [String: SessionAutopilot] }
 func loadAutopilot() -> Autopilot {
   guard let j = readJSON(autopilotFile) else { return Autopilot(until: nil, sessions: [:]) }
   let now = Date().timeIntervalSince1970
   let u = num(j["until_epoch"])
-  // A session is on while its last period has no end, for a day at most.
+  // A session is on while its last period has no end, before its time limit,
+  // for a day at most.
   let all = (j["sessions"] as? [String: [String: Any]]) ?? [:]
   let sessions = all.filter {
     guard let last = ($0.value["periods"] as? [[Any]])?.last, last.count == 2, last[1] is NSNull else { return false }
-    return now - num(last[0]) < dayAgo
+    let ends = num($0.value["ends"])
+    return now - num(last[0]) < dayAgo && (ends == 0 || ends > now)
   }
-    .mapValues { str($0["title"]) }
+    .mapValues { SessionAutopilot(title: str($0["title"]), ends: num($0["ends"])) }
   return Autopilot(until: u > now && u - now <= dayAgo ? str(j["until"]) : nil, sessions: sessions)
+}
+
+// What autopilot decided per session in the last day, from decisions.jsonl
+// (its last 256 KB, so a long log stays cheap to read every second).
+struct Decided { var count = 0; var last: TimeInterval = 0; var text = "", title = "" }
+let decisionsFile = (dataDir as NSString).appendingPathComponent("decisions.jsonl")
+func decisionsStamp() -> String {
+  let a = try? FileManager.default.attributesOfItem(atPath: decisionsFile)
+  return "\((a?[.size] as? NSNumber)?.intValue ?? 0)|\((a?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)"
+}
+func loadDecisions() -> [String: Decided] {
+  guard let h = FileHandle(forReadingAtPath: decisionsFile) else { return [:] }
+  defer { try? h.close() }
+  let size = (try? h.seekToEnd()) ?? 0
+  try? h.seek(toOffset: size > 262_144 ? size - 262_144 : 0)
+  guard let d = try? h.readToEnd() else { return [:] }
+  let now = Date().timeIntervalSince1970
+  var out: [String: Decided] = [:]
+  for line in String(decoding: d, as: UTF8.self).split(separator: "\n") {
+    guard let j = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] else { continue }
+    let ts = num(j["ts"]), id = str(j["session"])
+    guard !id.isEmpty, now - ts < dayAgo else { continue }
+    var x = out[id] ?? Decided()
+    x.count += 1
+    if ts >= x.last { x.last = ts; x.text = str(j["decision"]); x.title = str(j["title"]) }
+    out[id] = x
+  }
+  return out
+}
+
+// "1:23": hours and minutes left, rounded up to the minute.
+func timeLeft(_ ends: TimeInterval) -> String {
+  let m = max(0, Int((ends - Date().timeIntervalSince1970 + 59) / 60))
+  return String(format: "%d:%02d", m / 60, m % 60)
 }
 
 // Every writer of an entry (the hook and this window) holds its lock, so

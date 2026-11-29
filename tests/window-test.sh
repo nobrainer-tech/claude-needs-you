@@ -40,8 +40,20 @@ entry local_old 1500 "" old "old" "older than a day" false
 jq -nc --argjson ts $((now - 6 * 60)) '{ts:$ts,session:"5f1c2d3e-cli",title:"api | night refactor",section:"",
   project:"api",msg:"Split the parser into two files?",link:"",
   resume:"cd \"/Users/ana/code/api\" && claude --resume 5f1c2d3e-cli",done:false}' > "$I/5f1c2d3e-cli.json"
-jq -nc --argjson u $((now + 6 * 3600)) '{until_epoch:$u,since_epoch:0,until:"08:00",sessions:{local_b:{title:"",periods:[[0,null]]},local_quiet:{title:"🟢 api | 🤖 Night refactor",periods:[[0,null]]}}}' \
+# local_a counts down its own time limit; local_b runs with none.
+jq -nc --argjson u $((now + 6 * 3600)) --argjson s $((now - 600)) --argjson e $((now + 83 * 60)) '
+  {until_epoch:$u,since_epoch:0,until:"08:00",sessions:{
+    local_a:{title:"",periods:[[$s,null]],ends:$e}, local_b:{title:"",periods:[[$s,null]]},
+    local_quiet:{title:"🟢 api | 🤖 Night refactor",periods:[[$s,null]]}}}' \
   > "$HOME/.claude/needs-you/autopilot.json"
+# What autopilot decided: for a listed session and for one with no request left.
+for d in "local_a|💳 Flaky payment test|Keep the retry? -> Keep the retry (Recommended)" \
+         "local_a|💳 Flaky payment test|plan -> approved" \
+         "local_gone|🧾 billing-api | Invoice export|Bash -> allowed (npm test)"; do
+  IFS='|' read -r sid t dec <<< "$d"
+  jq -nc --argjson ts $((now - 120)) --arg s "$sid" --arg t "$t" --arg d "$dec" \
+    '{ts:$ts,time:"",session:$s,title:$t,tool:"",decision:$d}' >> "$HOME/.claude/needs-you/decisions.jsonl"
+done
 
 out="${1:-$WORK/window.png}"
 if "$ROOT/bin/needs-you-window" --snapshot "$out" && [ "$(wc -c < "$out")" -gt 20000 ]; then
