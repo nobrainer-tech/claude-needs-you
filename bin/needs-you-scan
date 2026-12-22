@@ -82,13 +82,15 @@ ny_lock "$SCAN_LOCK" 2 0 || { echo 0; exit 0; }
 trap 'ny_unlock "$SCAN_LOCK"' EXIT
 
 # A question from the last day is in a transcript written in the last day. One that
-# has not grown or changed since the last scan holds nothing new; with the inbox
-# gone, every one counts again.
+# a scan has read to the end and that has not changed since holds nothing new; with
+# the inbox gone, every one counts again. SCANNED keeps only those: a session that was
+# archived, or whose entry could not be written, is read again by the next scan.
 SCANNED="$HOME/.claude/needs-you/scanned"
 if [ "${NY_STAT[0]}" = -c ]; then SIZED=(-c '%Y:%s %n'); else SIZED=(-f '%m:%z %N'); fi
 TRANSCRIPTS=$(find "$PROJECTS" -maxdepth 2 -name '*.jsonl' -type f -mtime -1 -exec stat "${SIZED[@]}" {} + 2>/dev/null)
-CHANGED="$TRANSCRIPTS"
-[ -d "$INBOX" ] && [ -s "$SCANNED" ] && CHANGED=$(grep -vxF -f "$SCANNED" <<<"$TRANSCRIPTS")
+KNOWN=""
+[ -d "$INBOX" ] && [ -s "$SCANNED" ] && KNOWN=$(grep -xF -f "$SCANNED" <<<"$TRANSCRIPTS")
+CHANGED=$(grep -vxF -f <(printf '%s\n' "$KNOWN") <<<"$TRANSCRIPTS")
 
 # The session files worth opening: the newest copy of each one changed in the last
 # day that names a changed transcript or was waiting when the app was closed. The app
@@ -107,6 +109,9 @@ candidates() {
           if (keep && !(file in done)) { done[file] = 1; print file } }' <(printf '%s\n' "$CHANGED") -
 }
 
+# This session's transcript needs no further look until it changes.
+scanned() { [ -z "$line" ] || KNOWN="$KNOWN"$'\n'"$line"; }
+
 added=0
 while IFS= read -r file; do
   [ -n "$file" ] || continue
@@ -116,30 +121,31 @@ while IFS= read -r file; do
   cli=$(jq -r 'select(.isArchived != true) | .cliSessionId // "-"' "$file" 2>/dev/null)
   [ -n "$cli" ] || continue
   open=""
-  transcript=$(grep -m1 -F -- "/$cli.jsonl" <<<"$TRANSCRIPTS" | cut -d' ' -f2-)
+  line=$(grep -m1 -F -- "/$cli.jsonl" <<<"$TRANSCRIPTS")
+  transcript="${line#* }"
   [ -n "$transcript" ] && open=$(tail -c "$TAIL_BYTES" "$transcript" | jq -nRc --arg plan "$PLAN" "$LAST_OPEN" 2>/dev/null)
   # The app was closed while the session waited for a permission or an answer.
   [ -n "$open" ] || open=$(jq -c --arg msg "$WAITING" '
     select(.interruptedAwaitingPerson == true and (.interruptedByQuitAt | type) == "number")
     | {ts: (.interruptedByQuitAt / 1000 | floor), msg: $msg, id: ""}' "$file" 2>/dev/null)
-  [ -n "$open" ] || continue
+  [ -n "$open" ] || { scanned; continue; }
   ts=$(jq -r .ts <<<"$open")
-  [ $((NOW - ts)) -lt 86400 ] || continue
+  [ $((NOW - ts)) -lt 86400 ] || { scanned; continue; }
   entry="$INBOX/$id.json"
-  known "$entry" "$id" "$ts" && continue
+  known "$entry" "$id" "$ts" && { scanned; continue; }
   session_info "$id"
   mkdir -p "$INBOX" 2>/dev/null
   lock_entry "$entry" || continue
   # Checked again under the lock: a hook may have written a newer request.
-  if known "$entry" "$id" "$ts"; then ny_unlock "$entry.lock"; continue; fi
+  if known "$entry" "$id" "$ts"; then ny_unlock "$entry.lock"; scanned; continue; fi
   jq -c --arg session "$id" --arg title "$TITLE" --arg section "$SECTION" \
      --arg project "$PROJECT" --arg link "$LINK" \
      '{ts, session: $session, title: $title, section: $section, project: $project, msg, link: $link,
        done: false} + (if .id != "" then {tool_use_id: .id} else {} end)' <<<"$open" > "$entry.tmp.$$" 2>/dev/null \
-    && mv "$entry.tmp.$$" "$entry" && added=$((added + 1))
+    && mv "$entry.tmp.$$" "$entry" && { added=$((added + 1)); scanned; }
   rm -f "$entry.tmp.$$"; ny_unlock "$entry.lock"
 done < <(candidates)
-printf '%s\n' "$TRANSCRIPTS" > "$SCANNED"
+printf '%s\n' "$KNOWN" > "$SCANNED"
 ny_unlock "$SCAN_LOCK"; trap - EXIT
 
 echo "$added"

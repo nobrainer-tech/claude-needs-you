@@ -365,7 +365,7 @@ Merge it with the hooks you already have. Then run
 ```bash
 bash tests/test.sh            # the inbox: 68 checks
 bash tests/autopilot-test.sh  # autopilot: 162 checks
-bash tests/scan-test.sh       # sessions that already wait: 33 checks
+bash tests/scan-test.sh       # sessions that already wait: 36 checks
 bash tests/platform-test.sh   # Linux, Windows and macOS branches: 90 checks
 bash tests/window-test.sh     # macOS: builds the window and renders it to a PNG
 ```

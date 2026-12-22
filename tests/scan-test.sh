@@ -164,6 +164,20 @@ same changed-read-again "$(entry .msg)" "Merge both fixes?"
 rm -r "$HOME/.claude/needs-you/inbox"; scan
 same no-inbox-reads-all "$(entry .msg)" "Merge both fixes?"
 
+# Only a session read to the end counts: one that was archived, or whose entry was
+# locked by another writer, is read again although its transcript stays the same.
+setup read-again
+mkdir -p "$HOME/.claude/needs-you/inbox"
+session '{"isArchived":true}'; user 600 "go"; ask 300 "Merge the fix?"
+scan
+sed 's/"isArchived":true/"isArchived":false/' "$(SESSIONS)/local_test.json" > "$WORK/unarchived.json"
+mv "$WORK/unarchived.json" "$(SESSIONS)/local_test.json"; scan
+same unarchived-read-again "$(entry .msg)" "Merge the fix?"
+ask 200 "Merge both fixes?"; : > "$(INBOX).lock"; scan
+same locked-entry-kept "$(entry .msg)" "Merge the fix?"
+rm "$(INBOX).lock"; scan
+same locked-entry-read-again "$(entry .msg)" "Merge both fixes?"
+
 # On SessionStart the hook runs the scan in the background; the scan opens the
 # window when it added an entry.
 setup session-start
