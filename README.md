@@ -282,7 +282,7 @@ the fallback dialog `NEEDS_YOU_OPEN` and `NEEDS_YOU_LATER`.
   [`bin/needs-you-scan`](bin/needs-you-scan) reads the end of each recent
   session's transcript and the app's own "was waiting when you quit" mark, and
   lists the ones still open with the time they asked. It runs on `SessionStart`,
-  when the window opens and every 5 minutes while it is open.
+  when the window opens and every 5 minutes while it is open, one scan at a time.
 - `UserPromptSubmit`, `PostToolUse` and `SessionEnd` mark a session's entry
   handled: you wrote to it, its own tool call finished, or it ended. The end-of-turn tool and subagents do
   not count.
@@ -365,7 +365,7 @@ Merge it with the hooks you already have. Then run
 ```bash
 bash tests/test.sh            # the inbox: 68 checks
 bash tests/autopilot-test.sh  # autopilot: 162 checks
-bash tests/scan-test.sh       # sessions that already wait: 24 checks
+bash tests/scan-test.sh       # sessions that already wait: 33 checks
 bash tests/platform-test.sh   # Linux, Windows and macOS branches: 90 checks
 bash tests/window-test.sh     # macOS: builds the window and renders it to a PNG
 ```

@@ -123,6 +123,47 @@ scan
 same quit-while-waiting-listed "$(entry .msg)" "A session is waiting for you"
 same quit-time-kept "$(entry .ts)" "$((now - 120))"
 
+# While another scan runs, a new one leaves the work to it. A scan that stopped
+# without its clean-up blocks the next one for a minute only.
+setup one-at-a-time
+session; user 600 "go"; ask 300 "Merge the fix?"
+mkdir -p "$HOME/.claude/needs-you"; : > "$HOME/.claude/needs-you/scan.lock"
+same second-scan-reports-nothing "$("$SCAN" --no-open)" "0"
+check second-scan-skipped "$(ls "$HOME/.claude/needs-you/inbox" 2>/dev/null)" "local_test" 0
+touch -t "$(ny_date_at $((now - 120)) '%Y%m%d%H%M.%S')" "$HOME/.claude/needs-you/scan.lock"
+scan
+same stale-lock-taken-over "$(entry .msg)" "Merge the fix?"
+check lock-released "$(ls "$HOME/.claude/needs-you")" "scan.lock" 0
+
+# The app can touch every session file at once. Those without a recent transcript
+# must not cost a program each.
+setup many-sessions
+session; user 600 "go"; ask 300 "Merge the fix?"
+for i in $(seq 1 40); do
+  printf '{"title":"old %s","cliSessionId":"old-%s","isArchived":false}\n' "$i" "$i" > "$(SESSIONS)/local_old$i.json"
+done
+mkdir -p "$WORK/count"
+for p in find jq; do
+  printf '#!/bin/bash\necho "RUN %s" >> "$FAKE_LOG"\nexec %q "$@"\n' "$p" "$(command -v "$p")" > "$WORK/count/$p"
+done
+chmod +x "$WORK/count/"*
+PATH="$WORK/count:$PATH" scan
+same waiting-one-of-many-listed "$(entry .msg)" "Merge the fix?"
+runs=$(grep -c '^RUN' "$FAKE_LOG")
+if [ "$runs" -lt 20 ]; then echo "PASS few-programs-for-many-sessions"
+else echo "FAIL few-programs-for-many-sessions: $runs find and jq runs for 41 sessions, want under 20"; FAIL=1; fi
+
+# A transcript that has not changed since the last scan is not read again.
+setup unchanged
+session; user 600 "go"; ask 300 "Merge the fix?"
+scan
+rm "$(INBOX)"; scan
+check unchanged-not-read-again "$(ls "$HOME/.claude/needs-you/inbox")" "local_test" 0
+ask 200 "Merge both fixes?"; scan
+same changed-read-again "$(entry .msg)" "Merge both fixes?"
+rm -r "$HOME/.claude/needs-you/inbox"; scan
+same no-inbox-reads-all "$(entry .msg)" "Merge both fixes?"
+
 # On SessionStart the hook runs the scan in the background; the scan opens the
 # window when it added an entry.
 setup session-start

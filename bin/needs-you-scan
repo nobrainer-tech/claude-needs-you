@@ -14,7 +14,8 @@
 #   needs-you-scan            scan, and open the window when a new entry appeared
 #   needs-you-scan --no-open  scan only (the window runs it like this)
 #
-# Runs on SessionStart and from the window. Prints the number of new entries.
+# Runs on SessionStart and from the window, one scan at a time. Prints the number
+# of new entries.
 # https://github.com/nobrainer-tech/claude-needs-you
 set -u
 PATH="$PATH:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
@@ -72,17 +73,50 @@ known() {  # entry file, session, request time
 
 lock_entry() { ny_lock "$1.lock" 40 0.05; }   # the same lock as the hook and the window
 
+# One scan at a time. Every session that starts asks for one, and on a busy
+# computer they piled up, all reading the same files. The running scan writes its
+# lock again for each session, so only a scan that stopped looks stale (ny_stale).
+SCAN_LOCK="$HOME/.claude/needs-you/scan.lock"
+mkdir -p "$HOME/.claude/needs-you" 2>/dev/null
+ny_lock "$SCAN_LOCK" 2 0 || { echo 0; exit 0; }
+trap 'ny_unlock "$SCAN_LOCK"' EXIT
+
+# A question from the last day is in a transcript written in the last day. One that
+# has not grown or changed since the last scan holds nothing new; with the inbox
+# gone, every one counts again.
+SCANNED="$HOME/.claude/needs-you/scanned"
+if [ "${NY_STAT[0]}" = -c ]; then SIZED=(-c '%Y:%s %n'); else SIZED=(-f '%m:%z %N'); fi
+TRANSCRIPTS=$(find "$PROJECTS" -maxdepth 2 -name '*.jsonl' -type f -mtime -1 -exec stat "${SIZED[@]}" {} + 2>/dev/null)
+CHANGED="$TRANSCRIPTS"
+[ -d "$INBOX" ] && [ -s "$SCANNED" ] && CHANGED=$(grep -vxF -f "$SCANNED" <<<"$TRANSCRIPTS")
+
+# The session files worth opening: the newest copy of each one changed in the last
+# day that names a changed transcript or was waiting when the app was closed. The app
+# can touch hundreds of them a day, so this starts a few programs in all, not per file.
+candidates() {
+  find "$APP/claude-code-sessions" -name 'local_*.json' -type f -mtime -1 -exec stat "${NY_STAT[@]}" {} + 2>/dev/null \
+    | sort -rn | cut -d' ' -f2- | awk -F/ '!seen[$NF]++' | tr '\n' '\0' \
+    | xargs -0 grep -HoE '"cliSessionId": *"[^"]*"|"interruptedAwaitingPerson": *true' /dev/null 2>/dev/null \
+    | awk 'NR == FNR { sub(/.*\//, ""); sub(/\.jsonl$/, ""); changed[$0] = 1; next }
+        { keep = 1; at = index($0, ":\"interruptedAwaitingPerson\"")
+          if (!at) {
+            at = index($0, ":\"cliSessionId\""); id = substr($0, at)
+            sub(/^:"cliSessionId": *"/, "", id); sub(/"$/, "", id); keep = (id in changed)
+          }
+          file = substr($0, 1, at - 1)
+          if (keep && !(file in done)) { done[file] = 1; print file } }' <(printf '%s\n' "$CHANGED") -
+}
+
 added=0
-# The newest copy of each session file changed in the last day.
 while IFS= read -r file; do
   [ -n "$file" ] || continue
-  id=$(basename "$file" .json)
-  case "$id" in local_*) ;; *) continue ;; esac
-  jq -e '.isArchived != true' "$file" >/dev/null 2>&1 || continue
-  cli=$(jq -r '.cliSessionId // empty' "$file" 2>/dev/null)
+  printf '%s\n' "$$" > "$SCAN_LOCK"
+  id="${file##*/}"; id="${id%.json}"
+  # "-" when the app has not started this session's transcript; nothing when archived.
+  cli=$(jq -r 'select(.isArchived != true) | .cliSessionId // "-"' "$file" 2>/dev/null)
+  [ -n "$cli" ] || continue
   open=""
-  transcript=""
-  [ -n "$cli" ] && transcript=$(find "$PROJECTS" -maxdepth 2 -name "$cli.jsonl" -type f 2>/dev/null | head -1)
+  transcript=$(grep -m1 -F -- "/$cli.jsonl" <<<"$TRANSCRIPTS" | cut -d' ' -f2-)
   [ -n "$transcript" ] && open=$(tail -c "$TAIL_BYTES" "$transcript" | jq -nRc --arg plan "$PLAN" "$LAST_OPEN" 2>/dev/null)
   # The app was closed while the session waited for a permission or an answer.
   [ -n "$open" ] || open=$(jq -c --arg msg "$WAITING" '
@@ -104,8 +138,9 @@ while IFS= read -r file; do
        done: false} + (if .id != "" then {tool_use_id: .id} else {} end)' <<<"$open" > "$entry.tmp.$$" 2>/dev/null \
     && mv "$entry.tmp.$$" "$entry" && added=$((added + 1))
   rm -f "$entry.tmp.$$"; ny_unlock "$entry.lock"
-done < <(find "$APP/claude-code-sessions" -name 'local_*.json' -type f -mtime -1 -exec stat "${NY_STAT[@]}" {} + 2>/dev/null \
-           | sort -rn | cut -d' ' -f2- | awk -F/ '!seen[$NF]++')
+done < <(candidates)
+printf '%s\n' "$TRANSCRIPTS" > "$SCANNED"
+ny_unlock "$SCAN_LOCK"; trap - EXIT
 
 echo "$added"
 WINDOW="${NEEDS_YOU_WINDOW_CMD:-$ROOT/bin/needs-you-window}"
