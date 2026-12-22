@@ -144,7 +144,7 @@ for i in $(seq 1 40); do
 done
 mkdir -p "$WORK/count"
 for p in find jq; do
-  printf '#!/bin/bash\necho "RUN %s" >> "$FAKE_LOG"\nexec %q "$@"\n' "$p" "$(command -v "$p")" > "$WORK/count/$p"
+  printf '#!/bin/bash\necho "RUN %s" >> "$FAKE_LOG"\nexec %q "$@"\n' "$p" "$(type -P "$p")" > "$WORK/count/$p"
 done
 chmod +x "$WORK/count/"*
 PATH="$WORK/count:$PATH" scan
