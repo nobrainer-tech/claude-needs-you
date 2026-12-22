@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The scan for sessions that already wait is much lighter. Only one runs at a
+  time, and it reads only the transcripts that changed since the last one.
+  With a thousand sessions it used to start thousands of programs, and several
+  scans could run side by side for over half an hour on a busy computer.
+
 ## 0.7.0 (2026-11-29)
 
 - A search field at the top of the window and the page filters the list as you
